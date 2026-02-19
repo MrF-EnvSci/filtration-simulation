@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Virtual Filtration Lab – Reorderable Layers (EN/ES)</title>
+<style>
+  :root{
+    --brand:#0ea5e9; --ink:#1f2937; --muted:#64748b; --line:#e5e7eb; --bg:#ffffff;
+    --ok:#16a34a; --warn:#f59e0b; --bad:#ef4444; --panel:#f8fafc;
+    --sand:#e7d3a8; --gravel:#9aa6b2; --coffee:#d9d9d9; --water:#60a5fa;
+  }
+  html,body{margin:0; background:var(--bg); color:var(--ink); font-family:Arial,Helvetica,sans-serif; line-height:1.45}
+  header{background:var(--brand); color:#fff; padding:14px 16px}
+  header h1{margin:.2rem 0; font-size:1.2rem}
+  header p{margin:0; opacity:.95}
+  .wrap{max-width:1100px; margin:0 auto; padding:14px 16px}
+
+  /* Layout */
+  .grid{display:grid; gap:12px}
+  .top-2col{grid-template-columns: 1fr; }
+  @media(min-width:980px){ .top-2col{grid-template-columns: 480px 1fr; } }
+  .panel{background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+  h2,h3{margin:.2rem 0 .6rem 0}
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  label{font-weight:bold}
+  input[type=range]{width:100%}
+  .val{min-width:3.5rem; text-align:right; font-variant-numeric:tabular-nums}
+  select{padding:4px}
+  .btn{background:var(--brand); color:#fff; border:none; padding:10px 12px; border-radius:8px; cursor:pointer}
+  .btn.secondary{background:var(--muted)}
+  .btn.warn{background:var(--warn)}
+  .btn:disabled{opacity:.6; cursor:not-allowed}
+  table{width:100%; border-collapse:collapse; font-size:.95rem}
+  th,td{border:1px solid var(--line); padding:6px 8px; vertical-align:top}
+  th{background:#f1f5f9; text-align:left}
+  .note{color:#334155; font-size:.92rem}
+  .badge{display:inline-block; padding:2px 8px; border-radius:99px; color:#fff; font-size:.8rem}
+  .fast{background:var(--ok)} .medium{background:var(--warn)} .slow{background:var(--bad)}
+  .clarityHigh{background:var(--ok)} .clarityMed{background:var(--warn)} .clarityLow{background:var(--bad)}
+  details summary{cursor:pointer; color:var(--brand); font-weight:bold}
+  .small{font-size:.92rem}
+
+  /* Visual */
+  .vizFrame{background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px;}
+  .legend{display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; font-size:.9rem}
+  .legend span{display:inline-flex; align-items:center; gap:6px}
+  .sw{width:14px; height:14px; border-radius:3px; display:inline-block; border:1px solid #cbd5e1}
+
+  /* Controls grid */
+  .ctrlGrid{display:grid; gap:10px}
+  @media(min-width:720px){ .ctrlGrid{grid-template-columns: 1fr 1fr;} }
+  .ctrlFull{grid-column: 1 / -1}
+
+  /* Drag list styles */
+  .dragWrap{border:1px dashed var(--line); border-radius:8px; padding:8px; background:#fafafa}
+  .dragHelp{font-size:.88rem; color:#475569; margin:4px 0 8px}
+  ul#orderList{list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px}
+  ul#orderList li{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 10px; background:#ffffff; border:1px solid var(--line); border-radius:8px; cursor:grab;
+  }
+  ul#orderList li.dragging{opacity:.6}
+  .handle{display:inline-flex; align-items:center; gap:8px}
+  .chip{display:inline-block; min-width:16px; height:16px; border-radius:4px; border:1px solid #cbd5e1}
+  .chip.gravel{background:var(--gravel)}
+  .chip.sand{background:var(--sand)}
+  .chip.coffee{background:var(--coffee)}
+  .tag{font-size:.75rem; color:#475569}
+</style>
+</head>
+<body>
+<noscript>
+  <div style="background:#fee2e2; color:#991b1b; padding:12px 16px; font-family:Arial; font-size:0.95rem;">
+    This simulation requires JavaScript. / Esta simulación requiere JavaScript.
+  </div>
+</noscript>
+
+<header>
+  <h1>Virtual Water Filtration Lab — Reorderable Layers / Laboratorio virtual — Capas reordenables</h1>
+  <p class="small">Drag to change layer positions (top → bottom). / Arrastra para cambiar posiciones (arriba → abajo).</p>
+</header>
+
+<div class="wrap">
+  <!-- ============ TOP: Left diagram, Right controls (incl. reorder) ============ -->
+  <div class="grid top-2col">
+    <!-- LEFT: Visual Column -->
+    <div class="panel">
+      <h2>Filter Column / Columna del filtro</h2>
+
+      <div class="vizFrame">
+        <!-- SVG visual -->
+        <svg id="viz" viewBox="0 0 360 520" width="100%" aria-label="Filter column visualization">
+          <!-- textures -->
+          <defs>
+            <pattern id="sandFine" patternUnits="userSpaceOnUse" width="8" height="8">
+              <circle cx="2" cy="2" r="0.6" fill="#caa96a"/>
+              <circle cx="6" cy="5" r="0.6" fill="#caa96a"/>
+            </pattern>
+            <pattern id="sandMed" patternUnits="userSpaceOnUse" width="10" height="10">
+              <circle cx="3" cy="3" r="1.0" fill="#caa96a"/>
+              <circle cx="7" cy="6" r="1.0" fill="#caa96a"/>
+            </pattern>
+            <pattern id="sandCoarse" patternUnits="userSpaceOnUse" width="12" height="12">
+              <circle cx="4" cy="4" r="1.5" fill="#caa96a"/>
+              <circle cx="8" cy="8" r="1.5" fill="#caa96a"/>
+            </pattern>
+          </defs>
+
+          <!-- Vessel walls -->
+          <rect x="90" y="80" width="180" height="380" fill="#ffffff"/>
+          <rect x="90" y="80" width="180" height="380" fill="none" stroke="#334155" stroke-width="3" rx="14"/>
+
+          <!-- Water inflow animation -->
+          <rect id="inflow" x="95" y="80" width="170" height="0" fill="var(--water)" opacity="0.55" />
+
+          <!-- Generic layer rectangles (assigned dynamically bottom→top) -->
+          <rect id="layer0" x="96" y="460" width="168" height="0" fill="var(--coffee)" stroke="#cbd5e1"/>
+          <rect id="layer1" x="96" y="460" width="168" height="0" fill="url(#sandFine)" stroke="#c8b583"/>
+          <rect id="layer2" x="96" y="460" width="168" height="0" fill="var(--gravel)"  opacity="0.9" />
+
+          <!-- Right side clarity bar -->
+          <rect x="290" y="80" width="12" height="380" fill="#e2e8f0" rx="6"/>
+          <rect id="clarityBar" x="290" y="460" width="12" height="0" fill="var(--water)" rx="6"/>
+
+          <!-- Labels -->
+          <text x="180" y="64" text-anchor="middle" font-size="16" fill="#0f172a">Filter Column / Columna del filtro</text>
+          <text x="50" y="96" font-size="10" fill="#475569">TOP / ARRIBA</text>
+          <text x="42" y="470" font-size="10" fill="#475569">BOTTOM / ABAJO</text>
+        </svg>
+
+        <!-- Legend -->
+        <div class="legend">
+          <span><i class="sw" style="background:var(--gravel)"></i> Gravel / Grava</span>
+          <span><i class="sw" style="background:var(--sand)"></i> Sand / Arena</span>
+          <span><i class="sw" style="background:var(--coffee)"></i> Coffee filter / Filtro de café</span>
+          <span><i class="sw" style="background:var(--water)"></i> Water / Agua</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Controls + Reorder -->
+    <div class="panel">
+      <h2>Controls / Controles</h2>
+
+      <!-- Drag to reorder -->
+      <div class="dragWrap">
+        <div class="dragHelp"><strong>Layer order (top → bottom) / Orden de capas (arriba → abajo)</strong><br>
+          Drag items to change positions. / Arrastra para cambiar posiciones.
+        </div>
+        <ul id="orderList" aria-label="Layer order list">
+          <li draggable="true" data-layer="gravel">
+            <span class="handle"><span class="chip gravel"></span> Gravel / Grava</span>
+            <span class="tag">drag / arrastra</span>
+          </li>
+          <li draggable="true" data-layer="sand">
+            <span class="handle"><span class="chip sand"></span> Sand / Arena</span>
+            <span class="tag">drag / arrastra</span>
+          </li>
+          <li draggable="true" data-layer="coffee">
+            <span class="handle"><span class="chip coffee"></span> Coffee filter / Filtro de café</span>
+            <span class="tag">drag / arrastra</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="ctrlGrid" style="margin-top:10px;">
+
+        <div>
+          <label>Gravel thickness (mm) / Grosor de grava (mm)</label>
+          <div class="row">
+            <input id="gravel" type="range" min="0" max="50" step="1" value="15">
+            <div class="val"><span id="gravelVal">15</span> mm</div>
+          </div>
+          <p class="note">Supports sand; catches big pieces. / Sostiene la arena; atrapa piezas grandes.</p>
+        </div>
+
+        <div>
+          <label>Sand thickness (mm) / Grosor de arena (mm)</label>
+          <div class="row">
+            <input id="sand" type="range" min="0" max="120" step="2" value="60">
+            <div class="val"><span id="sandVal">60</span> mm</div>
+          </div>
+          <p class="note">More sand → slower but cleaner. / Más arena → más lento pero más limpio.</p>
+        </div>
+
+        <div>
+          <label>Sand grain size / Tamaño del grano de arena</label>
+          <select id="sandSize">
+            <option value="fine" selected>Fine / Fina</option>
+            <option value="medium">Medium / Media</option>
+            <option value="coarse">Coarse / Gruesa</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Coffee filter (paper) / Filtro de café</label><br>
+          <label class="row" style="gap:6px"><input id="coffee" type="checkbox" checked> On / Activado</label>
+          <p class="note">Acts as a prefilter or liner depending on position. / Prefiltro o forro según la posición.</p>
+        </div>
+
+        <div>
+          <label>Raw water cloudiness / Turbidez del agua cruda</label>
+          <div class="row">
+            <input id="cloud" type="range" min="10" max="100" step="5" value="70">
+            <div class="val"><span id="cloudVal">70</span></div>
+          </div>
+          <p class="note">Higher = dirtier water. / Más alto = agua más sucia.</p>
+        </div>
+
+        <div>
+          <label>Test volume (mL) / Volumen de prueba (mL)</label>
+          <div class="row">
+            <input id="volume" type="range" min="100" max="500" step="50" value="250">
+            <div class="val"><span id="volumeVal">250</span> mL</div>
+          </div>
+        </div>
+
+        <div class="ctrlFull row" style="gap:10px; margin-top:6px;">
+          <button id="runBtn" class="btn">▶ Run Water / Correr agua</button>
+          <button id="resetBtn" class="btn secondary">⟲ Reset / Reiniciar</button>
+          <button id="copyBtn" class="btn warn">⧉ Copy Results / Copiar resultados</button>
+          <span id="msg" class="note" aria-live="polite"></span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ BOTTOM: Results + Trials ============ -->
+  <div class="panel" style="margin-top:12px;">
+    <h2>Results & Trials / Resultados y Pruebas</h2>
+
+    <div class="grid" style="gap:12px; margin-bottom:10px;">
+      <div class="panel" style="background:var(--panel);">
+        <h3>Flow time / Tiempo de flujo</h3>
+        <p style="font-size:1.2rem;">
+          <strong><span id="timeOut">—</span></strong> s
+          <span id="speedBadge" class="badge" style="display:none; margin-left:8px;"></span>
+        </p>
+        <p class="note">Fast &lt; 10 s · Medium 10–25 s · Slow &gt; 25 s (for 250 mL)</p>
+      </div>
+
+      <div class="panel" style="background:var(--panel);">
+        <h3>Clarity / Claridad</h3>
+        <p style="font-size:1.2rem;">
+          <strong><span id="clarityOut">—</span></strong> / 100
+          <span id="clarityBadge" class="badge" style="display:none; margin-left:8px;"></span>
+        </p>
+        <p class="note">Higher = clearer. / Más alto = más claro.</p>
+      </div>
+    </div>
+
+    <h3>Trials / Pruebas</h3>
+    <table id="log">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Top→Bottom order / Orden Arriba→Abajo</th>
+          <th>Gravel (mm)</th>
+          <th>Sand (mm)</th>
+          <th>Grain</th>
+          <th>Coffee</th>
+          <th>Cloud in</th>
+          <th>Volume</th>
+          <th>Time (s)</th>
+          <th>Speed</th>
+          <th>Clarity</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <details style="margin-top:12px;">
+      <summary>Tips & troubleshooting / Consejos y solución de problemas</summary>
+      <ul class="small">
+        <li>If “Run” shows nothing inside a Canvas Page, host this file on <em>GitHub Pages</em> or a district web server and embed via iframe.</li>
+        <li>Some Canvas setups block scripts pasted into the RCE; using an <em>external</em> iframe or “Open in new tab” fixes this.</li>
+        <li>Reset if the inflow stays visible. / Reinicia si el flujo sigue visible.</li>
+      </ul>
+    </details>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ======= DOM refs =======
+  const layerRects = [
+    document.getElementById('layer0'),
+    document.getElementById('layer1'),
+    document.getElementById('layer2')
+  ];
+  const inflow     = document.getElementById('inflow');
+  const clarityBar = document.getElementById('clarityBar');
+
+  const gravel = document.getElementById('gravel');
+  const sand   = document.getElementById('sand');
+  const sandSize = document.getElementById('sandSize');
+  const coffee = document.getElementById('coffee');
+  const cloud  = document.getElementById('cloud');
+  const volume = document.getElementById('volume');
+
+  const gravelVal = document.getElementById('gravelVal');
+  const sandVal   = document.getElementById('sandVal');
+  const cloudVal  = document.getElementById('cloudVal');
+  const volumeVal = document.getElementById('volumeVal');
+
+  const runBtn = document.getElementById('runBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const msg = document.getElementById('msg');
+
+  const timeOut = document.getElementById('timeOut');
+  const clarityOut = document.getElementById('clarityOut');
+  const speedBadge = document.getElementById('speedBadge');
+  const clarityBadge = document.getElementById('clarityBadge');
+  const logBody = document.querySelector('#log tbody');
+
+  const orderList = document.getElementById('orderList');
+
+  // ======= Constants =======
+  const pxPerMm = 2;                 // visual scaling (height per mm)
+  const vesselTop = 80;              // svg y-origin of inner vessel
+  const vesselHeight = 380;          // inner vessel height
+  const vesselBottom = vesselTop + vesselHeight;
+  const coffeePx = 12;               // visual coffee thickness when on
+
+  // State
+  let clogFactor = 0;
+  let trial = 0;
+  let animating = false;
+  let dragEl = null;
+
+  // ======= Helpers =======
+  function getOrderArray(){
+    // returns array like ['gravel','sand','coffee'] in top->bottom order
+    return Array.from(orderList.querySelectorAll('li')).map(li => li.dataset.layer);
+  }
+
+  // ======= Visual rendering based on order =======
+  function renderLayers(){
+    const order = getOrderArray(); // top -> bottom
+    const gmm = +gravel.value;
+    const smm = +sand.value;
+    const hasCoffee = coffee.checked;
+
+    const heights = {
+      gravel: gmm * pxPerMm,
+      sand: smm * pxPerMm,
+      coffee: hasCoffee ? coffeePx : 0
+    };
+
+    let y = vesselBottom;
+    const bottomUp = [...order].reverse(); // bottom -> top
+    bottomUp.forEach((mat, idx)=>{
+      const h = Math.max(0, heights[mat]);
+      const r = layerRects[idx]; // reuse rects bottom-up
+      r.setAttribute('y', y - h);
+      r.setAttribute('height', h);
+      r.style.display = h>0 ? 'block' : 'none';
+
+      if(mat==='sand'){
+        const size = sandSize.value;
+        const fillId = size==='fine' ? 'sandFine' : size==='medium' ? 'sandMed' : 'sandCoarse';
+        r.setAttribute('fill', `url(#${fillId})`);
+        r.setAttribute('stroke', '#c8b583');
+        r.style.opacity = 1;
+      } else if(mat==='gravel'){
+        r.setAttribute('fill', 'var(--gravel)');
+        r.setAttribute('stroke', '#cbd5e1');
+        r.style.opacity = 0.9;
+      } else { // coffee
+        r.setAttribute('fill', 'var(--coffee)');
+        r.setAttribute('stroke', '#cbd5e1');
+        r.style.opacity = 1;
+      }
+      y -= h;
+    });
+
+    // hide any extra rects (not expected with 3 layers, but safe)
+    for(let i=bottomUp.length; i<layerRects.length; i++){
+      layerRects[i].style.display = 'none';
+      layerRects[i].setAttribute('height', 0);
+    }
+  }
+
+  // ======= Live labels =======
+  function updateLabels(){
+    gravelVal.textContent = gravel.value;
+    sandVal.textContent = sand.value;
+    cloudVal.textContent = cloud.value;
+    volumeVal.textContent = volume.value;
+  }
+
+  // ======= Simple model with small position effects =======
+  function compute(){
+    const order = getOrderArray(); // top -> bottom
+    const g = +gravel.value, s = +sand.value;
+    const size = sandSize.value;
+    const hasCoffee = coffee.checked;
+    const rawCloud = +cloud.value;
+    const vol = +volume.value;
+
+    const k_sand_base = {fine:1.0, medium:1.7, coarse:2.5}[size];
+    const k_gravel_base = 6.0;
+    const k_coffee_base = 0.8;
+
+    function posIdx(mat){ return order.indexOf(mat); } // 0..2
+    const coffeePos = posIdx('coffee');
+    const gravelPos = posIdx('gravel');
+    const sandPos   = posIdx('sand');
+
+    const k_sand = k_sand_base * (sandPos===0 ? 0.95 : sandPos===2 ? 1.05 : 1.0);
+    const k_gravel = k_gravel_base * (gravelPos===0 ? 1.05 : 1.0);
+    const k_coffee = k_coffee_base * (coffeePos===0 ? 0.9 : 1.0);
+
+    // Resistance
+    let R = (s / k_sand)*1.0 + (g / k_gravel)*0.5 + (hasCoffee ? (8 / k_coffee) : 0);
+    R *= (1 + clogFactor);
+
+    const alpha = 0.02;
+    const t = alpha * vol * (R / 25);
+
+    // Cleaning
+    let sandCleaning = s * (size==='fine' ? 0.6 : size==='medium' ? 0.4 : 0.25);
+    let gravelCleaning = g * 0.12;
+    let coffeeCleaning = hasCoffee ? 10 : 0;
+
+    sandCleaning   *= (sandPos===0 ? 0.9 : sandPos===2 ? 1.05 : 1.0);
+    gravelCleaning *= (gravelPos===0 ? 1.1 : 1.0);
+    coffeeCleaning *= (coffeePos===0 ? 1.2 : 1.0);
+
+    const totalCleaning = 100 * (1 - Math.exp(-(sandCleaning + gravelCleaning + coffeeCleaning)/120));
+    const residual = Math.max(0, rawCloud - totalCleaning);
+    const clarity = Math.max(0, Math.min(100, 100 - residual));
+
+    // Clogging growth with very cloudy inputs
+    clogFactor = Math.min(0.6, clogFactor + (rawCloud/100)*0.04);
+
+    return {t, clarity, orderLabel: order.join(' > ')};
+  }
+
+  // ======= Classifiers =======
+  function speedClass(t){
+    if(t < 10) return {label:'Fast / Rápido', cls:'fast'};
+    if(t <= 25) return {label:'Medium / Medio', cls:'medium'};
+    return {label:'Slow / Lento', cls:'slow'};
+  }
+  function clarityClass(c){
+    if(c >= 70) return {label:'High / Alta', cls:'clarityHigh'};
+    if(c >= 40) return {label:'Medium / Media', cls:'clarityMed'};
+    return {label:'Low / Baja', cls:'clarityLow'};
+  }
+
+  // ======= Animate run, then post results =======
+  function animateRun(done){
+    if(animating) return;
+    animating = true;
+    runBtn.disabled = true;
+    msg.textContent = 'Running… / Corriendo…';
+
+    inflow.setAttribute('y', vesselTop);
+    inflow.setAttribute('height', 0);
+    inflow.style.opacity = 0.55;
+
+    const durationMs = 1600;
+    const start = performance.now();
+
+    function frame(now){
+      const p = Math.min(1, (now - start)/durationMs);
+      const h = vesselHeight * p;
+      inflow.setAttribute('y', vesselTop);
+      inflow.setAttribute('height', h);
+
+      if(p < 1){
+        requestAnimationFrame(frame);
+      } else {
+        inflow.style.opacity = 0.0;
+        animating = false;
+        done && done();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function postResults(model){
+    const {t, clarity, orderLabel} = model;
+
+    timeOut.textContent = t.toFixed(1);
+    clarityOut.textContent = Math.round(clarity);
+
+    const sC = speedClass(t);
+    speedBadge.textContent = sC.label;
+    speedBadge.className = 'badge ' + sC.cls;
+    speedBadge.style.display = 'inline-block';
+
+    const cC = clarityClass(clarity);
+    clarityBadge.textContent = cC.label;
+    clarityBadge.className = 'badge ' + cC.cls;
+    clarityBadge.style.display = 'inline-block';
+
+    // Clarity bar height
+    const h = vesselHeight * (clarity/100);
+    clarityBar.setAttribute('y', vesselTop + (vesselHeight - h));
+    clarityBar.setAttribute('height', h);
+
+    // Log
+    trial += 1;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${trial}</td>
+      <td>${orderLabel}</td>
+      <td>${+gravel.value}</td>
+      <td>${+sand.value}</td>
+      <td>${sandSize.value}</td>
+      <td>${coffee.checked ? 'Yes/Sí' : 'No'}</td>
+      <td>${+cloud.value}</td>
+      <td>${+volume.value}</td>
+      <td>${t.toFixed(1)}</td>
+      <td>${sC.label}</td>
+      <td>${Math.round(clarity)}</td>
+    `;
+    logBody.appendChild(tr);
+
+    msg.textContent = 'Done. / Listo.';
+    runBtn.disabled = false;
+  }
+
+  // ======= Copy / Reset =======
+  function copyResults(){
+    const rows = [['#','Top→Bottom','Gravel(mm)','Sand(mm)','Grain','Coffee','CloudIn','Volume','Time(s)','Speed','Clarity']];
+    logBody.querySelectorAll('tr').forEach(tr=>{
+      rows.push([...tr.children].map(td=>td.textContent));
+    });
+    const text = rows.map(r=>r.join('\t')).join('\n');
+    navigator.clipboard.writeText(text).then(()=>{
+      alert('Results copied.\nResultados copiados.');
+    }).catch(()=>{
+      const blob = new Blob([text], {type:'text/plain'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'filtration_results.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+  }
+
+  function resetAll(){
+    // reset sliders/toggles
+    gravel.value = 15;
+    sand.value = 60;
+    sandSize.value = 'fine';
+    coffee.checked = true;
+    cloud.value = 70;
+    volume.value = 250;
+
+    // reset order to default: Gravel (top) → Sand → Coffee (bottom)
+    orderList.innerHTML = `
+      <li draggable="true" data-layer="gravel">
+        <span class="handle"><span class="chip gravel"></span> Gravel / Grava</span>
+        <span class="tag">drag / arrastra</span>
+      </li>
+      <li draggable="true" data-layer="sand">
+        <span class="handle"><span class="chip sand"></span> Sand / Arena</span>
+        <span class="tag">drag / arrastra</span>
+      </li>
+      <li draggable="true" data-layer="coffee">
+        <span class="handle"><span class="chip coffee"></span> Coffee filter / Filtro de café</span>
+        <span class="tag">drag / arrastra</span>
+      </li>
+    `;
+
+    bindDragEvents(); // reattach per‑item listeners
+
+    // reset state & UI
+    clogFactor = 0; trial = 0; msg.textContent = '';
+    timeOut.textContent = '—'; clarityOut.textContent = '—';
+    speedBadge.style.display = 'none'; clarityBadge.style.display = 'none';
+    logBody.innerHTML = '';
+    inflow.setAttribute('height', 0);
+    clarityBar.setAttribute('y', vesselTop + vesselHeight);
+    clarityBar.setAttribute('height', 0);
+    updateLabels(); renderLayers();
+  }
+
+  // ======= DRAG & DROP: per‑item events (reliable) =======
+  function onDragStart(e){
+    dragEl = e.currentTarget;
+    dragEl.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  }
+  function onDragOver(e){
+    e.preventDefault(); // allow drop
+    const target = e.currentTarget;
+    if(!dragEl || dragEl === target) return;
+    const rect = target.getBoundingClientRect();
+    const offset = e.clientY - rect.top;
+    // Insert before if in upper half, else after
+    if(offset < rect.height/2){
+      orderList.insertBefore(dragEl, target);
+    }else{
+      orderList.insertBefore(dragEl, target.nextSibling);
+    }
+    renderLayers(); // live update while sorting
+  }
+  function onDrop(e){
+    e.preventDefault();
+  }
+  function onDragEnd(){
+    if(dragEl) dragEl.classList.remove('dragging');
+    dragEl = null;
+    renderLayers();
+  }
+
+  function bindDragEvents(){
+    orderList.querySelectorAll('li').forEach(li=>{
+      li.draggable = true; // ensure
+      li.removeEventListener('dragstart', onDragStart);
+      li.removeEventListener('dragover', onDragOver);
+      li.removeEventListener('drop', onDrop);
+      li.removeEventListener('dragend', onDragEnd);
+      li.addEventListener('dragstart', onDragStart);
+      li.addEventListener('dragover', onDragOver);
+      li.addEventListener('drop', onDrop);
+      li.addEventListener('dragend', onDragEnd);
+    });
+  }
+
+  // ======= Wire up =======
+  [gravel,sand,cloud,volume].forEach(el => el.addEventListener('input', ()=>{updateLabels(); renderLayers()}));
+  sandSize.addEventListener('change', ()=>{renderLayers()});
+  coffee.addEventListener('change', renderLayers);
+
+  runBtn.addEventListener('click', ()=>{
+    const results = compute();
+    animateRun(()=> postResults(results));
+  });
+  resetBtn.addEventListener('click', resetAll);
+  copyBtn.addEventListener('click', copyResults);
+
+  // Initial
+  bindDragEvents();
+  updateLabels();
+  renderLayers();
+})();
+</script>
+</body>
+</html>
